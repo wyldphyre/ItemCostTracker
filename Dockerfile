@@ -1,7 +1,7 @@
 # Stage 1: Build
 # Run the compiler on the native build host (fast); cross-compile to the
 # target platform set by `docker build --platform`.
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.3-alpine AS builder
 
 WORKDIR /app
 
