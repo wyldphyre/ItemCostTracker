@@ -1,41 +1,68 @@
 {{define "item_row"}}
-<tr id="item-row-{{.ID}}" class="{{if .Calc.IsActive}}active{{end}}">
+{{/* Each item renders as a pair of rows: a compact summary row that is always
+     shown, and a detail row holding everything else, revealed when the summary
+     row carries the "expanded" class (see style.css and toggleRow in base.html). */}}
+<tr id="item-row-{{.ID}}" class="item-row{{if .Calc.IsActive}} active{{end}}" data-id="{{.ID}}" onclick="toggleRow(this, event)">
   <td class="col-name">{{.Name}}</td>
-
-  <td class="col-tile col-purchase-resale">
-    <div class="tile tile-3">
-      <div class="cell col-purchase-date"><span class="cl">Purchase Date</span><span class="cv">{{formatDate .PurchaseDate}}</span></div>
-      <div class="cell col-purchase-price"><span class="cl">Purchase Price</span><span class="cv">{{formatCurrency .PurchasePrice}}</span></div>
-      <div class="cell col-addl-costs"><span class="cl">Addl. Costs</span><span class="cv">{{formatCurrencyOpt .Calc.AdditionalCostsTotal}}</span></div>
-      <div class="cell col-final-date"><span class="cl">Final Activity Date</span><span class="cv">{{if .Calc.IsActive}}<span class="badge-active">Active</span>{{else}}{{formatDatePtr .FinalActivityDate}}{{end}}</span></div>
-      <div class="cell col-resale"><span class="cl">Resale Value</span><span class="cv">{{formatCurrencyOpt .ResaleValue}}</span></div>
-      <div class="cell col-cost"><span class="cl">Cost</span><span class="cv">{{formatCurrency .Calc.Cost}}</span></div>
-    </div>
+  {{/* data-sort holds the raw value the client-side sort compares. */}}
+  <td class="col-num col-purchase-date" data-label="Purchase Date" data-sort="{{formatDate .PurchaseDate}}">{{formatDate .PurchaseDate}}</td>
+  <td class="col-num col-cost" data-label="Cost" data-sort="{{.Calc.Cost}}">{{formatCurrency .Calc.Cost}}</td>
+  <td class="col-num col-cost-day" data-label="Cost/Day" data-sort="{{.Calc.CostPerDay}}">{{formatCurrency .Calc.CostPerDay}}</td>
+  <td class="col-num col-days" data-label="Days Active" data-sort="{{.Calc.DaysActive}}">{{formatDecimal 0 .Calc.DaysActive}}</td>
+  <td class="col-toggle">
+    <button type="button" class="btn-toggle" aria-expanded="false" aria-controls="item-detail-{{.ID}}"
+            aria-label="Show details for {{.Name}}" title="Show details">
+      <span class="chevron" aria-hidden="true"></span>
+    </button>
   </td>
+</tr>
+<tr id="item-detail-{{.ID}}" class="detail-row">
+  <td colspan="6">
+    <div class="detail">
+      <section class="detail-group">
+        <h3>Purchase</h3>
+        <div class="tile tile-2">
+          <div class="cell"><span class="cl">Purchase Price</span><span class="cv">{{formatCurrency .PurchasePrice}}</span></div>
+          <div class="cell"><span class="cl">Addl. Costs</span><span class="cv">{{formatCurrencyOpt .Calc.AdditionalCostsTotal}}</span></div>
+          <div class="cell"><span class="cl">Resale Value</span><span class="cv">{{formatCurrencyOpt .ResaleValue}}</span></div>
+          <div class="cell"><span class="cl">Final Activity Date</span><span class="cv">{{if .Calc.IsActive}}<span class="badge-active">Active</span>{{else}}{{formatDatePtr .FinalActivityDate}}{{end}}</span></div>
+        </div>
+      </section>
 
-  <td class="col-tile col-cost-per">
-    <div class="tile tile-3">
-      <div class="cell col-days"><span class="cl">Days Active</span><span class="cv">{{formatDecimal 1 .Calc.DaysActive}}</span></div>
-      <div class="cell col-months"><span class="cl">Months Active</span><span class="cv">{{formatDecimal 1 .Calc.MonthsActive}}</span></div>
-      <div class="cell col-years"><span class="cl">Years Active</span><span class="cv">{{formatDecimal 2 .Calc.YearsActive}}</span></div>
-      <div class="cell col-cost-day"><span class="cl">Cost/Day</span><span class="cv">{{formatCurrency .Calc.CostPerDay}}</span></div>
-      <div class="cell col-cost-month"><span class="cl">Cost/Month</span><span class="cv">{{formatCurrency .Calc.CostPerMonth}}</span></div>
-      <div class="cell col-cost-year"><span class="cl">Cost/Year</span><span class="cv">{{formatCurrency .Calc.CostPerYear}}</span></div>
-    </div>
-  </td>
+      <section class="detail-group">
+        <h3>Over Time</h3>
+        <div class="tile tile-2">
+          <div class="cell"><span class="cl">Months Active</span><span class="cv">{{formatDecimal 1 .Calc.MonthsActive}}</span></div>
+          <div class="cell"><span class="cl">Cost/Month</span><span class="cv">{{formatCurrency .Calc.CostPerMonth}}</span></div>
+          <div class="cell"><span class="cl">Years Active</span><span class="cv">{{formatDecimal 2 .Calc.YearsActive}}</span></div>
+          <div class="cell"><span class="cl">Cost/Year</span><span class="cv">{{formatCurrency .Calc.CostPerYear}}</span></div>
+        </div>
+      </section>
 
-  <td class="col-tile col-projected">
-    <div class="tile tile-2">
-      <div class="cell col-proj-years{{if .Calc.ProjectedYearsReached}} proj-reached{{end}}"><span class="cl">Proj. Years</span><span class="cv">{{formatDecimal 1 .ProjectedYears}}</span></div>
-      <div class="cell col-proj-cost-year"><span class="cl">Proj. Cost/Year</span><span class="cv">{{formatCurrency .Calc.ProjectedCostPerYear}}</span></div>
-      <div class="cell col-est-uses"><span class="cl">Est. Uses</span><span class="cv">{{if .Calc.HasUsageData}}{{formatDecimal 0 .Calc.EstimatedUses}}{{else}}-{{end}}</span></div>
-      <div class="cell col-cost-use"><span class="cl">Cost/Use</span><span class="cv">{{if .Calc.HasUsageData}}{{formatCurrency .Calc.CostPerUse}}{{else}}-{{end}}</span></div>
-    </div>
-  </td>
+      <section class="detail-group">
+        <h3>Projection &amp; Usage</h3>
+        <div class="tile tile-2">
+          <div class="cell{{if .Calc.ProjectedYearsReached}} proj-reached{{end}}"><span class="cl">Proj. Years</span><span class="cv">{{formatDecimal 1 .ProjectedYears}}</span></div>
+          <div class="cell"><span class="cl">Proj. Cost/Year</span><span class="cv">{{formatCurrency .Calc.ProjectedCostPerYear}}</span></div>
+          <div class="cell"><span class="cl">Est. Uses</span><span class="cv">{{if .Calc.HasUsageData}}{{formatDecimal 0 .Calc.EstimatedUses}}{{else}}-{{end}}</span></div>
+          <div class="cell"><span class="cl">Cost/Use</span><span class="cv">{{if .Calc.HasUsageData}}{{formatCurrency .Calc.CostPerUse}}{{else}}-{{end}}</span></div>
+        </div>
+      </section>
 
-  <td class="col-actions">
-    <div id="actions-{{.ID}}" class="action-btns">
-      {{template "item_actions" .Item}}
+      {{with .AdditionalCosts}}
+      <section class="detail-group">
+        <h3>Additional Costs</h3>
+        <ul class="cost-list">
+          {{range .}}
+          <li><span class="cost-desc">{{or .Description "—"}}</span><span class="cost-amount">{{formatCurrency .Amount}}</span></li>
+          {{end}}
+        </ul>
+      </section>
+      {{end}}
+
+      <div id="actions-{{.ID}}" class="action-btns">
+        {{template "item_actions" .Item}}
+      </div>
     </div>
   </td>
 </tr>

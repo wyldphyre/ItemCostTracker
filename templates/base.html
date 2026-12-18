@@ -57,26 +57,154 @@
     applyFilters();
     requestAnimationFrame(function () { input.focus(); });
   }
+  function itemRows() {
+    return Array.from(document.querySelectorAll('#items-table-body tr.item-row'));
+  }
+  function visibleItemRows() {
+    return itemRows().filter(function(row) { return !row.classList.contains('filtered-out'); });
+  }
+
   function applyFilters() {
     const activeOnly = document.getElementById('btn-filter-active').classList.contains('filter-on');
     const query = document.getElementById('search-input').value.trim().toLowerCase();
-    document.querySelectorAll('#items-table-body tr').forEach(function(row) {
-      // The "No items yet" row is true regardless of filters; never hide it.
-      if (row.classList.contains('empty-row')) return;
+    // Only summary rows are filtered; CSS hides a filtered row's detail row with
+    // it. The "No items yet" row is true regardless of filters and isn't an
+    // .item-row, so it's never hidden.
+    itemRows().forEach(function(row) {
       const name = row.querySelector('.col-name');
       const matchesSearch = !query || (name && name.textContent.trim().toLowerCase().includes(query));
       const matchesFilter = !activeOnly || row.classList.contains('active');
-      row.style.display = (matchesSearch && matchesFilter) ? '' : 'none';
+      row.classList.toggle('filtered-out', !(matchesSearch && matchesFilter));
     });
+    updateExpandAllButton();
   }
   function toggleActiveFilter() {
     document.getElementById('btn-filter-active').classList.toggle('filter-on');
     applyFilters();
   }
-  // Reapply both filters after HTMX re-renders the table body
+
+  // ── Expand / collapse ──────────────────────────────────────────────────
+  // Expanded rows, by item id. Every save or delete re-renders the whole table
+  // body, so the open/closed state lives here and is reapplied after each swap.
+  const expandedRows = new Set();
+  function setExpanded(row, open) {
+    row.classList.toggle('expanded', open);
+    const btn = row.querySelector('.btn-toggle');
+    if (btn) {
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.title = open ? 'Hide details' : 'Show details';
+    }
+    if (open) expandedRows.add(row.dataset.id); else expandedRows.delete(row.dataset.id);
+  }
+  function toggleRow(row) {
+    // Don't toggle when the click ends a text selection (e.g. copying a value).
+    if (String(window.getSelection())) return;
+    setExpanded(row, !row.classList.contains('expanded'));
+    updateExpandAllButton();
+  }
+  // Acts on the rows the filters currently show: opens them all unless they
+  // are all open already, in which case it closes them.
+  function toggleExpandAll() {
+    const rows = visibleItemRows();
+    const open = rows.some(function(row) { return !row.classList.contains('expanded'); });
+    rows.forEach(function(row) { setExpanded(row, open); });
+    updateExpandAllButton();
+  }
+  function updateExpandAllButton() {
+    const rows = visibleItemRows();
+    const allOpen = rows.length > 0 && rows.every(function(row) { return row.classList.contains('expanded'); });
+    const btn = document.getElementById('btn-expand-all');
+    btn.textContent = allOpen ? 'Collapse all' : 'Expand all';
+    btn.disabled = rows.length === 0;
+  }
+
+  // ── Sorting ────────────────────────────────────────────────────────────
+  // Sorting is client-side: rows are reordered in place, each summary row
+  // carrying its detail row with it. The choice is kept in localStorage and
+  // reapplied whenever HTMX re-renders the table body.
+  const SORT_COLUMNS = {
+    name:    { cell: '.col-name',          numeric: false, first: 'asc'  },
+    date:    { cell: '.col-purchase-date', numeric: false, first: 'desc' },
+    cost:    { cell: '.col-cost',          numeric: true,  first: 'desc' },
+    costday: { cell: '.col-cost-day',      numeric: true,  first: 'desc' },
+    days:    { cell: '.col-days',          numeric: true,  first: 'desc' },
+  };
+  const SORT_STORAGE_KEY = 'itemCostTracker.sort';
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  let sortState = loadSort();
+
+  function loadSort() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SORT_STORAGE_KEY));
+      if (saved && SORT_COLUMNS[saved.key] && (saved.dir === 'asc' || saved.dir === 'desc')) return saved;
+    } catch (e) { /* missing or unreadable: fall through to the default */ }
+    return { key: 'date', dir: 'desc' };   // the server's own order
+  }
+  // Header click: reverse the current column, or start a new one in its
+  // natural direction (A to Z for names, highest/newest first for the rest).
+  function sortBy(key) {
+    const dir = sortState.key === key
+      ? (sortState.dir === 'asc' ? 'desc' : 'asc')
+      : SORT_COLUMNS[key].first;
+    setSort(key, dir);
+  }
+  function setSort(key, dir) {
+    if (!SORT_COLUMNS[key]) return;
+    sortState = { key: key, dir: dir };
+    try { localStorage.setItem(SORT_STORAGE_KEY, JSON.stringify(sortState)); } catch (e) { /* private mode */ }
+    applySort();
+  }
+  // Rows arrive from the server in its fixed order; remember that position so
+  // ties always fall back to it rather than to whatever the last sort left.
+  function recordServerOrder() {
+    itemRows().forEach(function(row, i) { row.dataset.order = i; });
+  }
+  function applySort() {
+    const tbody = document.getElementById('items-table-body');
+    const col = SORT_COLUMNS[sortState.key];
+    const sign = sortState.dir === 'asc' ? 1 : -1;
+    const entries = itemRows().map(function(row) {
+      const cell = row.querySelector(col.cell);
+      const raw = cell.dataset.sort !== undefined ? cell.dataset.sort : cell.textContent.trim();
+      const detail = row.nextElementSibling;
+      return {
+        row: row,
+        detail: detail && detail.classList.contains('detail-row') ? detail : null,
+        value: col.numeric ? parseFloat(raw) || 0 : raw,
+        order: Number(row.dataset.order),
+      };
+    });
+    entries.sort(function(a, b) {
+      const c = col.numeric ? a.value - b.value : collator.compare(a.value, b.value);
+      return c * sign || a.order - b.order;
+    });
+    entries.forEach(function(e) {
+      tbody.appendChild(e.row);
+      if (e.detail) tbody.appendChild(e.detail);
+    });
+
+    document.querySelectorAll('th[data-sort-key]').forEach(function(th) {
+      const on = th.dataset.sortKey === sortState.key;
+      th.setAttribute('aria-sort', on ? (sortState.dir === 'asc' ? 'ascending' : 'descending') : 'none');
+    });
+    document.getElementById('sort-select').value = sortState.key + ':' + sortState.dir;
+  }
+
+  // Reapply order, expanded state and filters after HTMX re-renders the body.
   document.addEventListener('htmx:afterSettle', function(e) {
-    if (e.target.id === 'items-table-body') applyFilters();
+    if (e.target.id !== 'items-table-body') return;
+    recordServerOrder();
+    itemRows().forEach(function(row) {
+      if (expandedRows.has(row.dataset.id)) setExpanded(row, true);
+    });
+    applySort();
+    applyFilters();
   });
+
+  // Initial render (this script sits at the end of <body>, so the table exists).
+  recordServerOrder();
+  applySort();
+  applyFilters();
 
   // htmx does not swap 4xx/5xx responses, so without this a rejected save or a
   // failed delete would just appear to do nothing. Show the server's message in
