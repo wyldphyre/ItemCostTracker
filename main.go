@@ -16,7 +16,7 @@ import (
 //go:embed templates static
 var embeddedFS embed.FS
 
-const version = "1.2.2"
+const version = "1.3.0"
 
 func main() {
 	dataDir := os.Getenv("DATA_DIR")

@@ -1,14 +1,35 @@
 {{template "base.html" .}}
 {{define "content"}}
 <div class="table-wrapper">
+  <div class="table-toolbar">
+    <!-- The column headers are the sort control on desktop; phones hide the
+         header row, so they get this select instead. Both drive setSort(). -->
+    <label class="sort-select">
+      Sort
+      <select id="sort-select" onchange="setSort(this.value.split(':')[0], this.value.split(':')[1])">
+        <option value="date:desc">Newest first</option>
+        <option value="date:asc">Oldest first</option>
+        <option value="cost:desc">Cost (high to low)</option>
+        <option value="cost:asc">Cost (low to high)</option>
+        <option value="costday:desc">Cost/Day (high to low)</option>
+        <option value="costday:asc">Cost/Day (low to high)</option>
+        <option value="days:desc">Days Active (most)</option>
+        <option value="days:asc">Days Active (fewest)</option>
+        <option value="name:asc">Name (A to Z)</option>
+        <option value="name:desc">Name (Z to A)</option>
+      </select>
+    </label>
+    <button type="button" id="btn-expand-all" class="btn-sm" onclick="toggleExpandAll()">Expand all</button>
+  </div>
   <table>
     <thead>
       <tr>
-        <th class="col-name">Item</th>
-        <th class="col-tile col-purchase-resale">Purchase and Resale</th>
-        <th class="col-tile col-cost-per">Cost Per</th>
-        <th class="col-tile col-projected">Projected Costs</th>
-        <th class="col-actions">Actions</th>
+        <th class="col-name" data-sort-key="name" aria-sort="none"><button type="button" class="th-sort" onclick="sortBy('name')">Item</button></th>
+        <th class="col-num" data-sort-key="date" aria-sort="none"><button type="button" class="th-sort" onclick="sortBy('date')">Purchase Date</button></th>
+        <th class="col-num" data-sort-key="cost" aria-sort="none"><button type="button" class="th-sort" onclick="sortBy('cost')">Cost</button></th>
+        <th class="col-num" data-sort-key="costday" aria-sort="none"><button type="button" class="th-sort" onclick="sortBy('costday')">Cost/Day</button></th>
+        <th class="col-num" data-sort-key="days" aria-sort="none"><button type="button" class="th-sort" onclick="sortBy('days')">Days Active</button></th>
+        <th class="col-toggle"><span class="visually-hidden">Details</span></th>
       </tr>
     </thead>
     <!-- The tbody is always rendered, even when empty: every mutating form
